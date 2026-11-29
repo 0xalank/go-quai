@@ -52,6 +52,8 @@ type PrecompiledContract interface {
 var (
 	PrecompiledContracts    map[common.AddressBytes]PrecompiledContract = make(map[common.AddressBytes]PrecompiledContract)
 	PrecompiledAddresses    map[string][]common.Address                 = make(map[string][]common.Address)
+	PQPrecompiledContracts  map[common.AddressBytes]PrecompiledContract = make(map[common.AddressBytes]PrecompiledContract)
+	PQPrecompiledAddresses  map[string][]common.Address                 = make(map[string][]common.Address)
 	LockupContractAddresses map[[2]byte]common.Address                  = make(map[[2]byte]common.Address) // LockupContractAddress is not of type PrecompiledContract
 )
 
@@ -67,17 +69,28 @@ func InitializePrecompiles(nodeLocation common.Location) {
 	PrecompiledContracts[common.HexToAddressBytes(fmt.Sprintf("0x%02x00000000000000000000000000000000000009", nodeLocation.BytePrefix()))] = &blake2F{}
 	LockupContractAddresses[[2]byte{nodeLocation[0], nodeLocation[1]}] = common.HexToAddress(fmt.Sprintf("0x%02x0000000000000000000000000000000000000A", nodeLocation.BytePrefix()), nodeLocation)
 
-	for address, _ := range PrecompiledContracts {
+	PrecompiledAddresses[nodeLocation.Name()] = nil
+	for address := range PrecompiledContracts {
 		if address.Location().Equal(nodeLocation) {
 			PrecompiledAddresses[nodeLocation.Name()] = append(PrecompiledAddresses[nodeLocation.Name()], common.BytesToAddress(address[:], nodeLocation))
 			PrecompiledAddresses[nodeLocation.Name()] = append(PrecompiledAddresses[nodeLocation.Name()], common.HexToAddress(fmt.Sprintf("0x00000000000000000000000000000000000000%02x", address[19]), nodeLocation))
 		}
 	}
+
+	initializePQPrecompiles(nodeLocation)
 }
 
 // ActivePrecompiles returns the precompiles enabled with the current configuration, except the Lockup Contract.
 func ActivePrecompiles(rules params.Rules, nodeLocation common.Location) []common.Address {
-	return PrecompiledAddresses[nodeLocation.Name()]
+	base := PrecompiledAddresses[nodeLocation.Name()]
+	if !rules.IsPQPrecompiles {
+		return base
+	}
+	pq := PQPrecompiledAddresses[nodeLocation.Name()]
+	out := make([]common.Address, 0, len(base)+len(pq))
+	out = append(out, base...)
+	out = append(out, pq...)
+	return out
 }
 
 // RunPrecompiledContract runs and evaluates the output of a precompiled contract.

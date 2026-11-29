@@ -64,6 +64,17 @@ func (evm *EVM) precompile(addr common.Address) (PrecompiledContract, bool, comm
 			addr = common.Bytes20ToAddress(translatedAddress, evm.chainConfig.Location)
 		}
 	}
+	if !ok && evm.chainRules.IsPQPrecompiles {
+		p, ok = PQPrecompiledContracts[addr.Bytes20()]
+		if !ok {
+			translatedAddress := addr.Bytes20()
+			translatedAddress[0] = evm.chainConfig.Location.BytePrefix()
+			p, ok = PQPrecompiledContracts[translatedAddress]
+			if ok {
+				addr = common.Bytes20ToAddress(translatedAddress, evm.chainConfig.Location)
+			}
+		}
+	}
 	return p, ok, addr
 }
 

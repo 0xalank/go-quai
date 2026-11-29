@@ -123,6 +123,11 @@ const (
 	Bn256PairingBaseGas     uint64 = 45000 // Base price for an elliptic curve pairing check
 	Bn256PairingPerPointGas uint64 = 34000 // Per-point price for an elliptic curve pairing check
 
+	// QIP-A post-quantum signature verification precompile fixed gas prices (fork-gated).
+	VerifyMLDSA44Gas    uint64 = 12000 // 0x0100: NIST FIPS 204 ML-DSA-44 verification
+	VerifyMLDSA65Gas    uint64 = 18000 // 0x0101: NIST FIPS 204 ML-DSA-65 verification
+	VerifySLHDSA128SGas uint64 = 85000 // 0x0102: NIST FIPS 205 SLH-DSA-SHAKE-128s verification
+
 	// The Refund Quotient is the cap on how much of the used gas can be refunded
 	RefundQuotient                  uint64 = 5
 	PreviousMaxAddressGrindAttempts int    = 1000  // Previous maximum number of attempts to grind an address to a valid one

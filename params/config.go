@@ -116,9 +116,9 @@ var (
 	//
 	// This configuration is intentionally not using keyed fields to force anyone
 	// adding flags to the config to also have to set these fields.
-	AllProgpowProtocolChanges = &ChainConfig{big.NewInt(1337), "progpow", new(Blake3powConfig), new(ProgpowConfig), common.Location{}, common.Hash{}, false, false}
+	AllProgpowProtocolChanges = &ChainConfig{big.NewInt(1337), "progpow", new(Blake3powConfig), new(ProgpowConfig), common.Location{}, common.Hash{}, false, false, nil}
 
-	TestChainConfig = &ChainConfig{big.NewInt(1), "progpow", new(Blake3powConfig), new(ProgpowConfig), common.Location{}, common.Hash{}, false, false}
+	TestChainConfig = &ChainConfig{big.NewInt(1), "progpow", new(Blake3powConfig), new(ProgpowConfig), common.Location{}, common.Hash{}, false, false, nil}
 	TestRules       = TestChainConfig.Rules(new(big.Int))
 )
 
@@ -137,6 +137,9 @@ type ChainConfig struct {
 	DefaultGenesisHash common.Hash
 	IndexAddressUtxos  bool
 	TelemetryEnabled   bool
+	// PQPrecompilesBlock activates QIP-A post-quantum EVM precompiles (0x0100..=0x0102)
+	// at the specified zone block height (nil = disabled on public networks).
+	PQPrecompilesBlock *big.Int `json:"pqPrecompilesBlock,omitempty"`
 }
 
 // Mode defines the type and amount of PoW verification a kawpow engine makes.
@@ -258,13 +261,19 @@ func (err *ConfigCompatError) Error() string {
 	return fmt.Sprintf("mismatching %s in database (have %d, want %d, rewindto %d)", err.What, err.StoredConfig, err.NewConfig, err.RewindTo)
 }
 
+// IsPQPrecompiles reports whether QIP-A post-quantum EVM precompiles are active at num.
+func (c *ChainConfig) IsPQPrecompiles(num *big.Int) bool {
+	return c.PQPrecompilesBlock != nil && num != nil && num.Cmp(c.PQPrecompilesBlock) >= 0
+}
+
 // Rules wraps ChainConfig and is merely syntactic sugar or can be used for functions
 // that do not have or require information about the block.
 //
 // Rules is a one time interface meaning that it shouldn't be used in between transition
 // phases.
 type Rules struct {
-	ChainID *big.Int
+	ChainID         *big.Int
+	IsPQPrecompiles bool
 }
 
 // Rules ensures c's ChainID is not nil.
@@ -274,6 +283,7 @@ func (c *ChainConfig) Rules(num *big.Int) Rules {
 		chainID = new(big.Int)
 	}
 	return Rules{
-		ChainID: new(big.Int).Set(chainID),
+		ChainID:         new(big.Int).Set(chainID),
+		IsPQPrecompiles: c.IsPQPrecompiles(num),
 	}
 }

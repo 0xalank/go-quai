@@ -328,13 +328,13 @@ func TestQIPATwoClientActivationAndReorgParity(t *testing.T) {
 		t.Fatalf("reorg anchor state_size mismatch: go=%d rust=%d", anchorSize, fix.ReorgAnchorStateSize)
 	}
 
-	// 2. Replay Fork A across activation height 5 -> 7 (SSTORE2 vault, hybrid spend, forged revert, classical retirement, PQ-only spend).
+	// 2. Replay Fork A across activation height 5 -> 8 (SSTORE2 vault, hybrid spend, forged revert, classical retirement, PQ-only spend, and dual-PQ ML-DSA-44 + SLH-DSA-128s policy/spend).
 	forkARoot, forkASize := anchorRoot, anchorSize
 	for _, blk := range fix.ForkA {
 		forkARoot, forkASize = replayBlock(forkARoot, forkASize, blk)
 	}
 
-	// Verify Fork A live recipient balance (2 QUAI) and vault balance (3 QUAI).
+	// Verify Fork A live recipient balance (3 QUAI) and vault balance (2 QUAI).
 	stateA, err := state.New(forkARoot, types.EmptyRootHash, new(big.Int).SetUint64(forkASize), stateCache, etxCache, nil, loc, log.Global)
 	if err != nil {
 		t.Fatalf("open Fork A state: %v", err)
@@ -342,15 +342,15 @@ func TestQIPATwoClientActivationAndReorgParity(t *testing.T) {
 	recipA, _ := common.BytesToAddress(decodeHexFixture(t, fix.Addresses["recipient_a"]), loc).InternalAndQuaiAddress()
 	vaultA, _ := common.BytesToAddress(decodeHexFixture(t, fix.Addresses["vault_a_sstore2"]), loc).InternalAndQuaiAddress()
 	oneQuai := new(big.Int).Exp(big.NewInt(10), big.NewInt(18), nil)
-	if got := stateA.GetBalance(recipA); got.Cmp(new(big.Int).Mul(big.NewInt(2), oneQuai)) != 0 {
-		t.Fatalf("Fork A recipient_a balance mismatch: got=%s want=2 QUAI", got.String())
+	if got := stateA.GetBalance(recipA); got.Cmp(new(big.Int).Mul(big.NewInt(3), oneQuai)) != 0 {
+		t.Fatalf("Fork A recipient_a balance mismatch: got=%s want=3 QUAI", got.String())
 	}
-	if got := stateA.GetBalance(vaultA); got.Cmp(new(big.Int).Mul(big.NewInt(3), oneQuai)) != 0 {
-		t.Fatalf("Fork A vault_a balance mismatch: got=%s want=3 QUAI", got.String())
+	if got := stateA.GetBalance(vaultA); got.Cmp(new(big.Int).Mul(big.NewInt(2), oneQuai)) != 0 {
+		t.Fatalf("Fork A vault_a balance mismatch: got=%s want=2 QUAI", got.String())
 	}
 
-	// 3. Reorg back across activation boundary (height 7 -> height 4 pre-activation anchor) and replay Fork B!
-	t.Logf("REORG height=7 -> height=%d (restoring persisted trie root %s)", fix.ReorgAnchorHeight, anchorRoot.Hex())
+	// 3. Reorg back across activation boundary (height 8 -> height 4 pre-activation anchor) and replay Fork B!
+	t.Logf("REORG height=8 -> height=%d (restoring persisted trie root %s)", fix.ReorgAnchorHeight, anchorRoot.Hex())
 	rolledBack, err := state.New(anchorRoot, types.EmptyRootHash, new(big.Int).SetUint64(anchorSize), stateCache, etxCache, nil, loc, log.Global)
 	if err != nil {
 		t.Fatalf("reopen reorg anchor state: %v", err)
@@ -370,11 +370,19 @@ func TestQIPATwoClientActivationAndReorgParity(t *testing.T) {
 	}
 	recipB, _ := common.BytesToAddress(decodeHexFixture(t, fix.Addresses["recipient_b"]), loc).InternalAndQuaiAddress()
 	vaultB, _ := common.BytesToAddress(decodeHexFixture(t, fix.Addresses["vault_b_calldata_pk"]), loc).InternalAndQuaiAddress()
+	recipSlh, _ := common.BytesToAddress(decodeHexFixture(t, fix.Addresses["recipient_slh"]), loc).InternalAndQuaiAddress()
+	vaultSlh, _ := common.BytesToAddress(decodeHexFixture(t, fix.Addresses["vault_slh_primary"]), loc).InternalAndQuaiAddress()
 	if got := stateB.GetBalance(recipB); got.Cmp(new(big.Int).Mul(big.NewInt(2), oneQuai)) != 0 {
 		t.Fatalf("Fork B recipient_b balance mismatch: got=%s want=2 QUAI", got.String())
 	}
 	if got := stateB.GetBalance(vaultB); got.Cmp(new(big.Int).Mul(big.NewInt(2), oneQuai)) != 0 {
 		t.Fatalf("Fork B vault_b balance mismatch: got=%s want=2 QUAI", got.String())
+	}
+	if got := stateB.GetBalance(recipSlh); got.Cmp(new(big.Int).Mul(big.NewInt(2), oneQuai)) != 0 {
+		t.Fatalf("Fork B recipient_slh balance mismatch: got=%s want=2 QUAI", got.String())
+	}
+	if got := stateB.GetBalance(vaultSlh); got.Cmp(new(big.Int).Mul(big.NewInt(2), oneQuai)) != 0 {
+		t.Fatalf("Fork B vault_slh balance mismatch: got=%s want=2 QUAI", got.String())
 	}
 	if stateB.Exist(vaultA) {
 		t.Fatalf("Fork A vault must not exist on canonical Fork B")

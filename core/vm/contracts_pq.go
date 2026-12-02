@@ -1,7 +1,8 @@
-// QIP-A fork-gated post-quantum signature verification precompiles:
+// QIP-20 fork-gated post-quantum signature verification precompiles:
 //   - 0x0100 VERIFY_MLDSA44    (NIST FIPS 204 ML-DSA-44, 12,000 gas)
 //   - 0x0101 VERIFY_MLDSA65    (NIST FIPS 204 ML-DSA-65, 18,000 gas)
 //   - 0x0102 VERIFY_SLHDSA128S (NIST FIPS 205 SLH-DSA-SHAKE-128s, 85,000 gas)
+//   - 0x0103 VERIFY_MLDSA87    (NIST FIPS 204 ML-DSA-87 CNSA 2.0 Level 5, 24,000 gas)
 //
 // Input ABI (EIP-8051 tightly packed, empty context string):
 //   msg (32 B) || pk || sig
@@ -14,6 +15,7 @@ import (
 
 	"github.com/cloudflare/circl/sign/mldsa/mldsa44"
 	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"github.com/cloudflare/circl/sign/mldsa/mldsa87"
 	"github.com/cloudflare/circl/sign/slhdsa"
 	"github.com/dominant-strategies/go-quai/common"
 	"github.com/dominant-strategies/go-quai/params"
@@ -32,6 +34,10 @@ const (
 	qipASLHDSA128SPKLen  = 32
 	qipASLHDSA128SSigLen = 7856
 	qipASLHDSA128SInLen  = qipAMsgLen + qipASLHDSA128SPKLen + qipASLHDSA128SSigLen // 7,920 B
+
+	qipAMLDSA87PKLen  = 2592
+	qipAMLDSA87SigLen = 4627
+	qipAMLDSA87InLen  = qipAMsgLen + qipAMLDSA87PKLen + qipAMLDSA87SigLen // 7,251 B
 )
 
 func pqBoolWord(valid bool) []byte {
@@ -51,6 +57,7 @@ func initializePQPrecompiles(nodeLocation common.Location) {
 		{0x00, &verifyMLDSA44{}},
 		{0x01, &verifyMLDSA65{}},
 		{0x02, &verifySLHDSA128S{}},
+		{0x03, &verifyMLDSA87{}},
 	}
 	addrs := make([]common.Address, 0, len(entries)*2)
 	for _, e := range entries {
@@ -131,4 +138,26 @@ func (c *verifySLHDSA128S) Run(input []byte) ([]byte, error) {
 		return pqBoolWord(false), nil
 	}
 	return pqBoolWord(slhdsa.Verify(&pk, slhdsa.NewMessage(msg), sigBytes, nil)), nil
+}
+
+// 0x0103: VERIFY_MLDSA87 (NIST FIPS 204 ML-DSA-87 CNSA 2.0 Level 5, 24,000 gas).
+type verifyMLDSA87 struct{}
+
+func (c *verifyMLDSA87) RequiredGas(input []byte) uint64 {
+	return params.VerifyMLDSA87Gas
+}
+
+func (c *verifyMLDSA87) Run(input []byte) ([]byte, error) {
+	if len(input) != qipAMLDSA87InLen {
+		return pqBoolWord(false), nil
+	}
+	msg := input[:qipAMsgLen]
+	pkBytes := input[qipAMsgLen : qipAMsgLen+qipAMLDSA87PKLen]
+	sigBytes := input[qipAMsgLen+qipAMLDSA87PKLen:]
+
+	var pk mldsa87.PublicKey
+	if err := pk.UnmarshalBinary(pkBytes); err != nil {
+		return pqBoolWord(false), nil
+	}
+	return pqBoolWord(mldsa87.Verify(&pk, msg, nil, sigBytes)), nil
 }

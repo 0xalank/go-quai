@@ -55,7 +55,7 @@ func TestQIPAPrecompileVectorsAndForkGate(t *testing.T) {
 		Config{},
 		nil,
 	)
-	for _, suffix := range []string{"0100", "0101", "0102"} {
+	for _, suffix := range []string{"0100", "0101", "0102", "0103"} {
 		addr := common.HexToAddress("0x000000000000000000000000000000000000"+suffix, loc)
 		if _, ok, _ := mainnetEVM.precompile(addr); ok {
 			t.Fatalf("precompile %s must be inactive on mainnet", suffix)
@@ -74,11 +74,11 @@ func TestQIPAPrecompileVectorsAndForkGate(t *testing.T) {
 	if len(ActivePrecompiles(privateCfg.Rules(big.NewInt(4)), loc)) != 18 {
 		t.Fatalf("expected 18 active precompile forms before activation, got %d", len(ActivePrecompiles(privateCfg.Rules(big.NewInt(4)), loc)))
 	}
-	if len(ActivePrecompiles(privateCfg.Rules(big.NewInt(5)), loc)) != 24 {
-		t.Fatalf("expected 24 active precompile forms at activation, got %d", len(ActivePrecompiles(privateCfg.Rules(big.NewInt(5)), loc)))
+	if len(ActivePrecompiles(privateCfg.Rules(big.NewInt(5)), loc)) != 26 {
+		t.Fatalf("expected 26 active precompile forms at activation, got %d", len(ActivePrecompiles(privateCfg.Rules(big.NewInt(5)), loc)))
 	}
 
-	for _, suffix := range []string{"0100", "0101", "0102"} {
+	for _, suffix := range []string{"0100", "0101", "0102", "0103"} {
 		addr := common.HexToAddress("0x000000000000000000000000000000000000"+suffix, loc)
 		if _, ok, _ := preEVM.precompile(addr); ok {
 			t.Fatalf("precompile %s must be inactive at height 4 (before fork 5)", suffix)
@@ -88,8 +88,13 @@ func TestQIPAPrecompileVectorsAndForkGate(t *testing.T) {
 		}
 	}
 
-	// 3. Verify all 27 cross-client JSON vectors from quai-rust against go-quai's real EVM precompiles!
+	// 3. Verify all 36 cross-client JSON vectors from quai-rust against go-quai's real EVM precompiles!
 	vectorPath := "/Users/comp/code/soap/quai-rust/fixtures/protocol/pq_precompiles.json"
+	if root := os.Getenv("QIP_FIXTURE_ROOT"); root != "" {
+		vectorPath = root + "/fixtures/protocol/pq_precompiles.json"
+	} else if _, statErr := os.Stat("../../../quai-rust/fixtures/protocol/pq_precompiles.json"); statErr == nil {
+		vectorPath = "../../../quai-rust/fixtures/protocol/pq_precompiles.json"
+	}
 	raw, err := os.ReadFile(vectorPath)
 	if err != nil {
 		t.Skipf("cross-client vectors not present at %s: %v", vectorPath, err)
@@ -98,8 +103,8 @@ func TestQIPAPrecompileVectorsAndForkGate(t *testing.T) {
 	if err := json.Unmarshal(raw, &vf); err != nil {
 		t.Fatalf("unmarshal vectors: %v", err)
 	}
-	if len(vf.Vectors) != 27 {
-		t.Fatalf("expected 27 vectors, got %d", len(vf.Vectors))
+	if len(vf.Vectors) != 36 {
+		t.Fatalf("expected 36 vectors, got %d", len(vf.Vectors))
 	}
 
 	for _, v := range vf.Vectors {

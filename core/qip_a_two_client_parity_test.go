@@ -91,6 +91,11 @@ func parseBigInt(t *testing.T, s string) *big.Int {
 
 func TestQIPATwoClientActivationAndReorgParity(t *testing.T) {
 	fixturePath := filepath.Join("..", "..", "quai-rust", "fixtures", "protocol", "qip_a_two_client_reorg.json")
+	if root := os.Getenv("QIP_FIXTURE_ROOT"); root != "" {
+		fixturePath = filepath.Join(root, "fixtures", "protocol", "qip_a_two_client_reorg.json")
+	} else if _, statErr := os.Stat(fixturePath); statErr != nil {
+		fixturePath = "/Users/comp/code/soap/quai-rust/fixtures/protocol/qip_a_two_client_reorg.json"
+	}
 	raw, err := os.ReadFile(fixturePath)
 	if err != nil {
 		t.Fatalf("read two-client fixture %s: %v", fixturePath, err)
@@ -341,6 +346,8 @@ func TestQIPATwoClientActivationAndReorgParity(t *testing.T) {
 	}
 	recipA, _ := common.BytesToAddress(decodeHexFixture(t, fix.Addresses["recipient_a"]), loc).InternalAndQuaiAddress()
 	vaultA, _ := common.BytesToAddress(decodeHexFixture(t, fix.Addresses["vault_a_sstore2"]), loc).InternalAndQuaiAddress()
+	recip87, _ := common.BytesToAddress(decodeHexFixture(t, fix.Addresses["recipient_mldsa87"]), loc).InternalAndQuaiAddress()
+	vault87, _ := common.BytesToAddress(decodeHexFixture(t, fix.Addresses["vault_mldsa87_sstore2"]), loc).InternalAndQuaiAddress()
 	oneQuai := new(big.Int).Exp(big.NewInt(10), big.NewInt(18), nil)
 	if got := stateA.GetBalance(recipA); got.Cmp(new(big.Int).Mul(big.NewInt(3), oneQuai)) != 0 {
 		t.Fatalf("Fork A recipient_a balance mismatch: got=%s want=3 QUAI", got.String())
@@ -348,14 +355,20 @@ func TestQIPATwoClientActivationAndReorgParity(t *testing.T) {
 	if got := stateA.GetBalance(vaultA); got.Cmp(new(big.Int).Mul(big.NewInt(2), oneQuai)) != 0 {
 		t.Fatalf("Fork A vault_a balance mismatch: got=%s want=2 QUAI", got.String())
 	}
+	if got := stateA.GetBalance(recip87); got.Cmp(new(big.Int).Mul(big.NewInt(2), oneQuai)) != 0 {
+		t.Fatalf("Fork A recipient_mldsa87 balance mismatch: got=%s want=2 QUAI", got.String())
+	}
+	if got := stateA.GetBalance(vault87); got.Cmp(new(big.Int).Mul(big.NewInt(2), oneQuai)) != 0 {
+		t.Fatalf("Fork A vault_mldsa87 balance mismatch: got=%s want=2 QUAI", got.String())
+	}
 
-	// 3. Reorg back across activation boundary (height 8 -> height 4 pre-activation anchor) and replay Fork B!
-	t.Logf("REORG height=8 -> height=%d (restoring persisted trie root %s)", fix.ReorgAnchorHeight, anchorRoot.Hex())
+	// 3. Reorg back across activation boundary (height 10 -> height 4 pre-activation anchor) and replay Fork B!
+	t.Logf("REORG height=10 -> height=%d (restoring persisted trie root %s)", fix.ReorgAnchorHeight, anchorRoot.Hex())
 	rolledBack, err := state.New(anchorRoot, types.EmptyRootHash, new(big.Int).SetUint64(anchorSize), stateCache, etxCache, nil, loc, log.Global)
 	if err != nil {
 		t.Fatalf("reopen reorg anchor state: %v", err)
 	}
-	if rolledBack.Exist(vaultA) || rolledBack.Exist(recipA) {
+	if rolledBack.Exist(vaultA) || rolledBack.Exist(recipA) || rolledBack.Exist(vault87) || rolledBack.Exist(recip87) {
 		t.Fatalf("Fork A accounts must not exist after reorg back to pre-activation height %d", fix.ReorgAnchorHeight)
 	}
 
